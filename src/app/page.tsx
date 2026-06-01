@@ -1,65 +1,64 @@
-import Image from "next/image";
+import { Suspense } from 'react';
+import type { Metadata } from 'next';
+import { fetchTrendingRepos } from '@/lib/github';
+import type { Repo } from '@/types';
+import SearchBar from '@/components/SearchBar';
+import TrendingTable from '@/components/TrendingTable';
 
-export default function Home() {
+export const metadata: Metadata = {
+  title: 'GH Agent — GitHub 热门项目',
+  description: '发现 GitHub 上最热门的开源项目，AI 驱动的技术雷达',
+};
+
+interface HomePageProps {
+  searchParams: Promise<{ language?: string; topic?: string; since?: string }>;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const language = params.language || undefined;
+  const topic = params.topic || undefined;
+  const since = (params.since as 'daily' | 'weekly' | 'monthly') || 'weekly';
+
+  let repos: Repo[] = [];
+  let error = false;
+
+  try {
+    repos = await fetchTrendingRepos({ language, topic, since, limit: 15 });
+  } catch {
+    error = true;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="space-y-6">
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-2xl p-8" style={{
+        background: 'linear-gradient(135deg, rgba(0,212,255,0.06) 0%, rgba(123,97,255,0.04) 50%, rgba(0,255,200,0.03) 100%)',
+        border: '1px solid rgba(0,212,255,0.1)',
+      }}>
+        <div className="absolute top-0 right-0 w-64 h-64 opacity-10" style={{ background: 'radial-gradient(circle, #00D4FF, transparent)' }} />
+        <h1 className="font-display text-2xl font-bold tracking-wider glow-text relative z-10">
+          GITHUB RADAR_
+        </h1>
+        <p className="mt-2 text-sm text-[#8B93C0] tracking-wide relative z-10" style={{ fontFamily: 'var(--font-body)' }}>
+          AI 驱动的技术雷达 · {since === 'daily' ? '今日' : since === 'weekly' ? '本周' : '本月'}趋势
+        </p>
+      </section>
+
+      {/* Filter Bar */}
+      <Suspense fallback={<div className="h-10 skeleton-shimmer rounded-lg" />}>
+        <SearchBar initialLanguage={language} initialTopic={topic} initialSince={since} />
+      </Suspense>
+
+      {/* Trending List */}
+      {error ? (
+        <div className="text-center py-16">
+          <div className="font-mono text-4xl text-[#FF3D57] mb-4">⚠</div>
+          <p className="text-[#8B93C0] font-mono text-sm">GitHub API 请求超限，请稍后重试</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      ) : (
+        <TrendingTable repos={repos} loading={false} />
+      )}
     </div>
   );
 }
