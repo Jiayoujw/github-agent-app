@@ -1,137 +1,372 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+'use client';
 
-export const metadata: Metadata = {
-  title: "个人控制台 - GitHub Agent",
-  description: "管理你的 GitHub 项目收藏、推荐设置与个人偏好",
-};
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { t } from '@/lib/i18n';
+import {
+  Star,
+  GitCompare,
+  Eye,
+  Sparkles,
+  TrendingUp,
+  ArrowRight,
+  Zap,
+  Settings,
+  Clock,
+  Loader2,
+  ExternalLink,
+  LogIn,
+  User,
+} from 'lucide-react';
 
-/**
- * Dashboard page placeholder.
- * Will be expanded with real auth gate and user data later.
- *
- * TODO:
- * - Connect to real auth (Supabase / NextAuth)
- * - Add user's starred repos list
- * - Add recommendation settings
- * - Add usage analytics
- */
-export default function DashboardPage() {
-  // TODO: check real auth session
-  const isLoggedIn = false;
+/* ------------------------------------------------------------------ */
+/*  Cookie helper (same pattern as Navbar)                             */
+/* ------------------------------------------------------------------ */
 
-  if (!isLoggedIn) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
-        {/* Icon */}
-        <div className="w-16 h-16 mb-6 rounded-2xl bg-primary/10 flex items-center justify-center">
-          <svg
-            className="w-8 h-8 text-primary"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-            />
-          </svg>
-        </div>
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">请先登录</h1>
-        <p className="text-gray-500 max-w-md mb-8">
-          登录后即可访问个人控制台，管理你的收藏项目、推荐偏好等。
-        </p>
+const loginUrl = `https://github.com/login/oauth/authorize?client_id=Ov23liW64jOHQalpcaSj&redirect_uri=${encodeURIComponent('http://localhost:3000/auth/github/callback')}&scope=read:user,user:email`;
 
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-lg transition-colors shadow-sm"
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+
+interface UserStats {
+  starred: number;
+  compared: number;
+  analyzed: number;
+  watched: number;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Stat card                                                          */
+/* ------------------------------------------------------------------ */
+
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  color,
+}: {
+  label: string;
+  value: string | number;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+}) {
+  return (
+    <div className="card-dark p-5 group cursor-default transition-all duration-200 hover:border-[#475569]">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-medium text-[#94A3B8] uppercase tracking-wider">
+          {label}
+        </span>
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center"
+          style={{ backgroundColor: `${color}15`, border: `1px solid ${color}30`, color }}
         >
-          <svg
-            className="w-4 h-4"
-            fill="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
-          </svg>
-          GitHub 登录
-        </Link>
+          <Icon className="w-4 h-4" />
+        </div>
+      </div>
+      <p className="text-2xl font-bold text-[#F8FAFC] font-display">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Quick action card                                                  */
+/* ------------------------------------------------------------------ */
+
+function QuickActionCard({
+  title,
+  description,
+  icon: Icon,
+  color,
+  href,
+  onClick,
+}: {
+  title: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  href?: string;
+  onClick?: () => void;
+}) {
+  const content = (
+    <div className="card-dark p-5 group cursor-pointer transition-all duration-200 hover:border-[#475569] hover:translate-y-[-1px]">
+      <div className="flex items-start gap-3">
+        <div
+          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors duration-200"
+          style={{ backgroundColor: `${color}15`, border: `1px solid ${color}30`, color }}
+        >
+          <Icon className="w-4 h-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-sm font-semibold text-[#F8FAFC] group-hover:text-white transition-colors duration-200">
+            {title}
+          </h3>
+          <p className="mt-1 text-xs text-[#94A3B8]">{description}</p>
+        </div>
+        <ArrowRight className="w-4 h-4 text-[#334155] group-hover:text-[#94A3B8] shrink-0 mt-0.5 transition-all duration-200 group-hover:translate-x-0.5" />
+      </div>
+    </div>
+  );
+
+  if (href) {
+    return <Link href={href}>{content}</Link>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-left"
+    >
+      {content}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Component                                                          */
+/* ------------------------------------------------------------------ */
+
+export default function DashboardPage() {
+  const [githubUser, setGithubUser] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<UserStats>({
+    starred: '--' as unknown as number,
+    compared: '--' as unknown as number,
+    analyzed: '--' as unknown as number,
+    watched: '--' as unknown as number,
+  });
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [recommendLoading, setRecommendLoading] = useState(false);
+
+  /* ---- Auth check ---- */
+
+  useEffect(() => {
+    const user = getCookie('github_user');
+    setGithubUser(user);
+    setLoading(false);
+  }, []);
+
+  /* ---- Fetch stats ---- */
+
+  const fetchStats = useCallback(async () => {
+    setStatsLoading(true);
+    try {
+      const res = await fetch('/api/user/stats');
+      if (res.ok) {
+        const data = await res.json();
+        setStats({
+          starred: data.starred ?? '--',
+          compared: data.compared ?? '--',
+          analyzed: data.analyzed ?? '--',
+          watched: data.watched ?? '--',
+        });
+      }
+    } catch {
+      // Keep placeholder values on error
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (githubUser) {
+      fetchStats();
+    }
+  }, [githubUser, fetchStats]);
+
+  /* ---- Get Recommendations ---- */
+
+  const handleGetRecommendations = async () => {
+    if (!githubUser) return;
+    setRecommendLoading(true);
+    try {
+      const res = await fetch(`/api/recommend?username=${encodeURIComponent(githubUser)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.recommendations?.length > 0) {
+          // Navigate to home with recommendation data via sessionStorage
+          sessionStorage.setItem('recommendations', JSON.stringify(data.recommendations));
+          window.location.href = '/';
+          return;
+        }
+      }
+    } catch {
+      // Silently handle
+    } finally {
+      setRecommendLoading(false);
+    }
+    // Fallback: just navigate to home
+    window.location.href = '/';
+  };
+
+  /* ---- GitHub stars link ---- */
+
+  const starsUrl = githubUser
+    ? `https://github.com/${encodeURIComponent(githubUser)}?tab=stars`
+    : 'https://github.com/stars';
+
+  /* ---- Loading state ---- */
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="skeleton-shimmer w-64 h-8 rounded" />
       </div>
     );
   }
 
-  // Logged-in placeholder (will be expanded)
-  return (
-    <div className="page-enter">
-      {/* Dashboard header */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-900">个人控制台</h1>
-        <p className="mt-1 text-gray-500">管理你的收藏、推荐与设置</p>
-      </div>
+  /* ---- Not logged in ---- */
 
-      {/* Stats cards placeholder */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {[
-          { label: "已收藏项目", value: "--", icon: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" },
-          { label: "对比历史", value: "--", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
-          { label: "AI 推荐", value: "--", icon: "M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" },
-          { label: "分析报告", value: "--", icon: "M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-shadow"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm text-gray-500">{stat.label}</span>
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d={stat.icon}
-                />
-              </svg>
-            </div>
-            <p className="text-2xl font-bold text-gray-900 tabular-nums">
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Main content area placeholder */}
-      <div className="bg-white rounded-xl border border-gray-200 p-8 shadow-sm text-center">
-        <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-primary/10 flex items-center justify-center">
-          <svg
-            className="w-6 h-6 text-primary"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-            />
-          </svg>
+  if (!githubUser) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4 animate-fade-in-up">
+        <div className="w-20 h-20 rounded-full bg-[#1E293B] border border-[#334155] flex items-center justify-center mb-6">
+          <User className="w-10 h-10 text-[#3B82F6]" />
         </div>
-        <h2 className="text-lg font-semibold text-gray-900 mb-1">
-          控制台功能即将上线
-        </h2>
-        <p className="text-sm text-gray-500">
-          项目收藏、对比历史、AI 个性化推荐等更多功能正在开发中...
+        <h1 className="text-2xl font-bold text-[#F8FAFC] mb-2">{t('dashboard.signin_prompt')}</h1>
+        <p className="text-[#94A3B8] max-w-md mb-8">
+          {t('dashboard.signin_prompt')}
         </p>
+        <a
+          href={loginUrl}
+          className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-[#22C55E] text-[#F8FAFC] hover:bg-[#16A34A] cursor-pointer transition-colors duration-200 focus:ring-2 focus:ring-[#22C55E]/40"
+        >
+          <LogIn className="w-4 h-4" />
+          Sign in with GitHub
+        </a>
+      </div>
+    );
+  }
+
+  /* ---- Logged in ---- */
+
+  return (
+    <div className="max-w-4xl mx-auto animate-fade-in-up">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-[#F8FAFC] font-display">{t('dashboard.title')}</h1>
+        <p className="mt-1 text-sm text-[#94A3B8]">
+          {t('dashboard.welcome')}, <span className="font-semibold text-[#F8FAFC] font-display">{githubUser}</span>
+        </p>
+      </div>
+
+      {/* Stats Grid */}
+      <div className="mb-8">
+        <h2 className="text-sm font-semibold text-[#94A3B8] uppercase tracking-wider mb-4">
+          Your Stats
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Starred Repos"
+            value={statsLoading ? '...' : stats.starred}
+            icon={Star}
+            color="#F59E0B"
+          />
+          <StatCard
+            label="Comparisons"
+            value={statsLoading ? '...' : stats.compared}
+            icon={GitCompare}
+            color="#3B82F6"
+          />
+          <StatCard
+            label="AI Analyses"
+            value={statsLoading ? '...' : stats.analyzed}
+            icon={Sparkles}
+            color="#22C55E"
+          />
+          <StatCard
+            label="Watched"
+            value={statsLoading ? '...' : stats.watched}
+            icon={Eye}
+            color="#EC4899"
+          />
+        </div>
+      </div>
+
+      {/* Quick Actions */}
+      <div className="mb-8">
+        <h2 className="text-sm font-semibold text-[#94A3B8] uppercase tracking-wider mb-4">
+          Quick Actions
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <QuickActionCard
+            title="Discover Trending"
+            description="Browse trending repositories on GitHub"
+            icon={TrendingUp}
+            color="#F59E0B"
+            href="/"
+          />
+          <QuickActionCard
+            title="Compare Projects"
+            description="Side-by-side repository analysis"
+            icon={GitCompare}
+            color="#3B82F6"
+            href="/compare"
+          />
+          <QuickActionCard
+            title="View Stars"
+            description="Browse your starred repositories on GitHub"
+            icon={Star}
+            color="#22C55E"
+            href={starsUrl}
+          />
+          <QuickActionCard
+            title="Get Recommendations"
+            description="AI-powered recommendations based on your interests"
+            icon={recommendLoading ? Loader2 : Zap}
+            color="#EC4899"
+            onClick={handleGetRecommendations}
+          />
+        </div>
+      </div>
+
+      {/* Recent Activity */}
+      <div className="mb-8">
+        <h2 className="text-sm font-semibold text-[#94A3B8] uppercase tracking-wider mb-4">
+          Recent Activity
+        </h2>
+        <div className="card-dark p-10 text-center">
+          <div className="w-12 h-12 rounded-xl bg-[#0F172A] border border-[#334155] flex items-center justify-center mx-auto mb-4">
+            <Clock className="w-6 h-6 text-[#334155]" />
+          </div>
+          <h3 className="text-sm font-semibold text-[#94A3B8] mb-1">
+            Activity tracking coming soon
+          </h3>
+          <p className="text-xs text-[#64748B] max-w-sm mx-auto">
+            Track your comparisons, analyses, and repository interactions in one place.
+          </p>
+        </div>
+      </div>
+
+      {/* Settings */}
+      <div>
+        <h2 className="text-sm font-semibold text-[#94A3B8] uppercase tracking-wider mb-4">
+          Settings
+        </h2>
+        <div className="card-dark p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-[#F8FAFC]">
+                Notification Preferences
+              </h3>
+              <p className="mt-1 text-xs text-[#94A3B8]">
+                Manage notification preferences and account settings
+              </p>
+            </div>
+            <span className="px-3 py-1 text-xs font-medium rounded-full bg-[#0F172A] border border-[#334155] text-[#94A3B8]">
+              Coming soon
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

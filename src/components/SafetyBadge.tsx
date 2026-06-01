@@ -1,152 +1,205 @@
 'use client';
 
 import { useState } from 'react';
+import {
+  ShieldCheck,
+  ShieldAlert,
+  Check,
+  X,
+  ChevronDown,
+  AlertCircle,
+} from 'lucide-react';
 import type { SafetyReport } from '@/types';
+
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
 
 interface SafetyBadgeProps {
   report: SafetyReport;
+  loading: boolean;
 }
 
-const SAFETY_CONFIG = {
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+
+const OVERALL_CONFIG = {
   safe: {
-    label: '安全',
-    emoji: '',
-    bg: 'bg-green-50',
-    border: 'border-green-200',
-    text: 'text-green-700',
-    badge: 'bg-green-100 text-green-700',
-    ring: 'stroke-green-500',
-    ringBg: 'stroke-gray-200',
+    label: 'Safe',
+    icon: ShieldCheck,
+    badgeBg: 'bg-success/15',
+    badgeText: 'text-success',
+    badgeBorder: 'border-success/30',
+    ringColor: '#22C55E',
+    scoreLabel: 'Good',
   },
   warning: {
-    label: '需注意',
-    emoji: '',
-    bg: 'bg-yellow-50',
-    border: 'border-yellow-200',
-    text: 'text-yellow-700',
-    badge: 'bg-yellow-100 text-yellow-700',
-    ring: 'stroke-yellow-500',
-    ringBg: 'stroke-gray-200',
+    label: 'Caution',
+    icon: ShieldAlert,
+    badgeBg: 'bg-warning/15',
+    badgeText: 'text-warning',
+    badgeBorder: 'border-warning/30',
+    ringColor: '#F59E0B',
+    scoreLabel: 'Fair',
   },
   danger: {
-    label: '有风险',
-    emoji: '',
-    bg: 'bg-red-50',
-    border: 'border-red-200',
-    text: 'text-red-700',
-    badge: 'bg-red-100 text-red-700',
-    ring: 'stroke-red-500',
-    ringBg: 'stroke-gray-200',
+    label: 'Risk',
+    icon: ShieldAlert,
+    badgeBg: 'bg-danger/15',
+    badgeText: 'text-danger',
+    badgeBorder: 'border-danger/30',
+    ringColor: '#EF4444',
+    scoreLabel: 'Poor',
   },
 } as const;
 
-function CircularProgress({ score, color }: { score: number; color: string }) {
+const CHECK_LABELS: Record<string, string> = {
+  license: 'License',
+  active: 'Active Maintenance',
+  archived: 'Archived Status',
+  security: 'Security',
+  community: 'Community Health',
+};
+
+// ---------------------------------------------------------------------------
+// Circular progress indicator
+// ---------------------------------------------------------------------------
+
+function CircularScore({ score, strokeColor }: { score: number; strokeColor: string }) {
   const radius = 28;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
+  const clampedScore = Math.min(100, Math.max(0, score));
+  const offset = circumference - (clampedScore / 100) * circumference;
 
   return (
     <div className="relative inline-flex items-center justify-center">
-      <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+      <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
         <circle
           cx="32"
           cy="32"
           r={radius}
           fill="none"
-          strokeWidth="6"
-          className="stroke-gray-200"
+          strokeWidth="5"
+          className="stroke-accent"
         />
         <circle
           cx="32"
           cy="32"
           r={radius}
           fill="none"
-          strokeWidth="6"
+          strokeWidth="5"
           strokeLinecap="round"
-          className={color}
+          stroke={strokeColor}
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           style={{ transition: 'stroke-dashoffset 0.6s ease' }}
         />
       </svg>
-      <span className="absolute text-lg font-bold text-gray-800">{score}</span>
+      <span className="absolute text-lg font-bold text-text font-display">{clampedScore}</span>
     </div>
   );
 }
 
-const CHECK_LABELS: Record<string, string> = {
-  license: '许可证',
-  active: '活跃维护',
-  archived: '归档状态',
-  security: '安全漏洞',
-  community: '社区健康',
-};
+// ---------------------------------------------------------------------------
+// Loading skeleton
+// ---------------------------------------------------------------------------
 
-export default function SafetyBadge({ report }: SafetyBadgeProps) {
-  const [expanded, setExpanded] = useState(false);
-  const config = SAFETY_CONFIG[report.overall];
-
+function LoadingSkeleton() {
   return (
-    <div className={`rounded-2xl border ${config.border} ${config.bg} p-5 shadow-sm`}>
-      {/* 顶部概览 */}
+    <div className="card-dark p-5 rounded-xl animate-fade-in-up">
+      <div className="flex items-center gap-4">
+        <div className="h-16 w-16 rounded-full skeleton-shimmer" />
+        <div className="flex-1 space-y-2">
+          <div className="h-6 w-20 rounded-full skeleton-shimmer" />
+          <div className="h-4 w-48 rounded skeleton-shimmer" />
+        </div>
+        <div className="h-5 w-5 rounded skeleton-shimmer" />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
+
+export default function SafetyBadge({ report, loading }: SafetyBadgeProps) {
+  const [expanded, setExpanded] = useState(false);
+  const config = OVERALL_CONFIG[report.overall];
+
+  // ---- Loading state --------------------------------------------------------
+  if (loading) {
+    return <LoadingSkeleton />;
+  }
+
+  // ---- Loaded state ---------------------------------------------------------
+  return (
+    <div className="card-dark p-5 rounded-xl animate-fade-in-up">
+      {/* Header — always visible, acts as expand toggle */}
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center gap-4 text-left"
+        className="flex w-full items-center gap-4 text-left focus:ring-2 focus:ring-primary/50 rounded cursor-pointer transition-colors duration-200"
+        aria-expanded={expanded}
       >
-        {/* 圆形进度 */}
-        <CircularProgress score={report.score} color={config.ring} />
+        {/* Circular score */}
+        <CircularScore score={report.score} strokeColor={config.ringColor} />
 
-        {/* 状态文字 */}
-        <div className="flex-1">
-          <span className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${config.badge}`}>
-            {config.emoji} {config.label}
+        {/* Status badge + recommendation */}
+        <div className="flex-1 min-w-0">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${config.badgeBg} ${config.badgeText} border ${config.badgeBorder}`}
+          >
+            <config.icon className="h-4 w-4" />
+            {config.label}
           </span>
-          <p className="mt-1 text-sm text-gray-600">{report.recommendation}</p>
+          <p className="mt-1.5 text-sm text-muted truncate">{report.recommendation}</p>
         </div>
 
-        {/* 展开箭头 */}
-        <svg
-          className={`h-5 w-5 text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2}
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-        </svg>
+        {/* Expand chevron */}
+        <ChevronDown
+          className={`h-5 w-5 text-muted shrink-0 transition-transform duration-200 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
-      {/* 展开详情 */}
+      {/* Expanded details */}
       {expanded && (
-        <div className="mt-4 space-y-3 border-t border-gray-200/50 pt-4">
-          {/* 各项检查 */}
+        <div className="mt-4 space-y-3 border-t border-border pt-4">
+          {/* Individual checks */}
           {Object.entries(report.checks).map(([key, check]) => (
             <div key={key} className="flex items-start gap-3">
               {check.pass ? (
-                <svg className="mt-0.5 h-5 w-5 shrink-0 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+                  <Check className="h-3.5 w-3.5" />
+                </span>
               ) : (
-                <svg className="mt-0.5 h-5 w-5 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-danger/15 text-danger">
+                  <X className="h-3.5 w-3.5" />
+                </span>
               )}
-              <div>
-                <span className="text-sm font-medium text-gray-800">
+              <div className="min-w-0">
+                <span className="text-sm font-medium text-text">
                   {CHECK_LABELS[key] ?? key}
                 </span>
-                <p className="text-xs text-gray-500">{check.detail}</p>
+                <p className="text-xs text-muted">{check.detail}</p>
               </div>
             </div>
           ))}
 
-          {/* 警告信息 */}
+          {/* Warnings */}
           {report.warnings.length > 0 && (
-            <div className="mt-3 rounded-xl border border-yellow-200 bg-yellow-50 p-3">
-              <h4 className="mb-1 text-xs font-semibold text-yellow-700">注意事项</h4>
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3">
+              <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-warning">
+                <AlertCircle className="h-3.5 w-3.5" />
+                Warnings
+              </h4>
               <ul className="space-y-0.5">
                 {report.warnings.map((w, i) => (
-                  <li key={i} className="text-xs text-yellow-800">{w}</li>
+                  <li key={i} className="text-xs text-warning/90">
+                    {w}
+                  </li>
                 ))}
               </ul>
             </div>

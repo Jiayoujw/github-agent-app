@@ -1,99 +1,228 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Search, Menu, X } from 'lucide-react';
+import { t } from '@/lib/i18n';
+import LangToggle from '@/components/LangToggle';
+
+/* ------------------------------------------------------------------ */
+/*  Nav link definitions                                               */
+/* ------------------------------------------------------------------ */
 
 const NAV_LINKS = [
-  { href: '/', label: '热门' },
-  { href: '/compare', label: '对比' },
-  { href: '/dashboard', label: '控制台' },
+  { id: 'home', href: '/', label: t('nav.home') },
+  { id: 'trending', href: '/', label: t('nav.trending') },
+  { id: 'compare', href: '/compare', label: t('nav.compare') },
+  { id: 'dashboard', href: '/dashboard', label: t('nav.dashboard') },
 ];
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(
+    new RegExp(`(?:^|; )${name}=([^;]*)`)
+  );
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Component                                                          */
+/* ------------------------------------------------------------------ */
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [githubUser, setGithubUser] = useState<string | null>(null);
 
-  useEffect(() => setMobileOpen(false), [pathname]);
+  // Close mobile menu on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
-  const isActive = (href: string) => href === '/' ? pathname === '/' : pathname.startsWith(href);
+  // Read login state from cookie on mount
+  useEffect(() => {
+    setGithubUser(getCookie('github_user'));
+  }, []);
+
+  /* ---- Derived state ---- */
+
+  const isActive = (href: string) =>
+    href === '/' ? pathname === '/' : pathname.startsWith(href);
+
+  /* ---- Handlers ---- */
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) router.push(`/?q=${encodeURIComponent(searchQuery.trim())}`);
+    if (searchQuery.trim()) {
+      router.push(`/?q=${encodeURIComponent(searchQuery.trim())}`);
+    }
   };
 
+  const loginUrl = `https://github.com/login/oauth/authorize?client_id=Ov23liW64jOHQalpcaSj&redirect_uri=${encodeURIComponent('http://localhost:3000/auth/github/callback')}&scope=read:user,user:email`;
+
+  const handleLogout = () => {
+    document.cookie =
+      'github_user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    document.cookie =
+      'github_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    setGithubUser(null);
+    router.refresh();
+  };
+
+  /* ---- Render ---- */
+
   return (
-    <nav className="sticky top-0 z-40 border-b" style={{ background: 'rgba(6,9,24,0.92)', backdropFilter: 'blur(20px)', borderColor: 'rgba(0,212,255,0.1)' }}>
-      <div className="flex items-center h-14 px-6 gap-4">
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-2 shrink-0 group">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#00D4FF] to-[#7B61FF] flex items-center justify-center group-hover:shadow-[0_0_16px_rgba(0,212,255,0.4)] transition-shadow">
-            <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
-            </svg>
+    <nav
+      className="sticky top-0 z-40 border-b border-[#334155] backdrop-blur-md"
+      style={{ background: 'rgba(15,23,42,0.92)' }}
+    >
+      <div className="flex items-center h-16 px-8 gap-4">
+        {/* ---- Logo ---- */}
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 shrink-0 group cursor-pointer"
+        >
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#3B82F6] to-[#22C55E] flex items-center justify-center font-bold text-[#F8FAFC] text-sm transition-shadow duration-200 group-hover:shadow-[0_0_12px_rgba(59,130,246,0.35)]">
+            G
           </div>
-          <span className="text-base font-bold tracking-wider hidden sm:inline glow-text">GH Agent</span>
+          <span className="text-base font-bold tracking-tight hidden sm:inline text-[#F8FAFC]">
+            GH Agent
+          </span>
         </Link>
 
-        {/* Search */}
-        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md">
+        {/* ---- Search (desktop) ---- */}
+        <form
+          onSubmit={handleSearch}
+          className="hidden md:flex flex-1 max-w-md"
+        >
           <div className="relative w-full">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5A6290]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
-            </svg>
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
             <input
-              type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-              placeholder="搜索项目..."
-              className="w-full pl-10 pr-4 py-1.5 text-sm rounded-lg outline-none transition-all placeholder:text-[#5A6290]"
-              style={{ background: 'rgba(0,212,255,0.04)', border: '1px solid rgba(0,212,255,0.1)', color: '#E8ECFF' }}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('nav.search')}
+              className="w-full pl-10 pr-4 py-2 text-sm rounded-lg outline-none bg-[#1E293B] border border-[#334155] text-[#F8FAFC] placeholder-[#94A3B8] focus:border-[#3B82F6] transition-colors duration-200"
             />
           </div>
         </form>
 
-        {/* Nav links */}
+        {/* ---- Nav links (desktop) ---- */}
         <div className="hidden md:flex items-center gap-1 ml-auto">
-          {NAV_LINKS.map(link => (
-            <Link key={link.href} href={link.href}
-              className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-all tracking-wide ${
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.id}
+              href={link.href}
+              className={`px-3 py-1.5 text-sm font-medium rounded-lg cursor-pointer transition-colors duration-200 ${
                 isActive(link.href)
-                  ? 'text-[#00D4FF]'
-                  : 'text-[#8B93C0] hover:text-[#E8ECFF]'
+                  ? 'bg-[#1E293B] text-[#F8FAFC]'
+                  : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B]'
               }`}
-              style={isActive(link.href) ? { background: 'rgba(0,212,255,0.08)', border: '1px solid rgba(0,212,255,0.15)' } : {}}
             >
               {link.label}
             </Link>
           ))}
-          <Link href="/api/auth/callback?code=login"
-            className="ml-2 px-4 py-1.5 text-sm font-semibold rounded-lg transition-all text-[#060918] tracking-wide"
-            style={{ background: 'linear-gradient(135deg, #00D4FF, #7B61FF)' }}
-          >
-            登录
-          </Link>
+
+          {/* ---- LangToggle ---- */}
+          <LangToggle />
+
+          {/* ---- Auth (desktop) ---- */}
+          {githubUser ? (
+            <div className="flex items-center gap-2 ml-2">
+              <span className="text-sm text-[#94A3B8]">{githubUser}</span>
+              <button
+                onClick={handleLogout}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] transition-colors duration-200 cursor-pointer"
+              >
+                {t('nav.logout')}
+              </button>
+            </div>
+          ) : (
+            <a
+              href={loginUrl}
+              className="ml-2 px-4 py-1.5 text-sm font-semibold rounded-lg bg-[#22C55E] text-[#F8FAFC] hover:bg-[#16A34A] transition-colors duration-200 cursor-pointer"
+            >
+              {t('nav.signin')}
+            </a>
+          )}
         </div>
 
-        {/* Mobile toggle */}
-        <button onClick={() => setMobileOpen(!mobileOpen)} className="md:hidden ml-auto p-2 text-[#8B93C0]">
+        {/* ---- Mobile toggle ---- */}
+        <button
+          onClick={() => setMobileOpen((prev) => !prev)}
+          className="md:hidden ml-auto p-2 rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] transition-colors duration-200 cursor-pointer"
+          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+        >
           {mobileOpen ? (
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            <X className="w-5 h-5" />
           ) : (
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+            <Menu className="w-5 h-5" />
           )}
         </button>
       </div>
 
-      {mobileOpen && (
-        <div className="md:hidden px-4 py-3 space-y-2" style={{ borderTop: '1px solid rgba(0,212,255,0.08)', background: 'rgba(6,9,24,0.98)' }}>
-          {NAV_LINKS.map(link => (
-            <Link key={link.href} href={link.href} className={`block px-3 py-2 text-sm rounded-lg ${isActive(link.href) ? 'text-[#00D4FF]' : 'text-[#8B93C0]'}`}>
+      {/* ---- Mobile menu ---- */}
+      <div
+        className={`md:hidden overflow-hidden transition-all duration-200 ease-in-out ${
+          mobileOpen
+            ? 'max-h-96 opacity-100'
+            : 'max-h-0 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="px-4 py-3 space-y-1 bg-[#0F172A] border-t border-[#334155]">
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.id}
+              href={link.href}
+              className={`block px-3 py-2 text-sm rounded-lg cursor-pointer transition-colors duration-200 ${
+                isActive(link.href)
+                  ? 'bg-[#1E293B] text-[#F8FAFC]'
+                  : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B]'
+              }`}
+            >
               {link.label}
             </Link>
           ))}
+
+          {/* ---- Mobile search ---- */}
+          <form onSubmit={handleSearch} className="pt-1">
+            <div className="relative w-full">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('nav.search')}
+                className="w-full pl-10 pr-4 py-2 text-sm rounded-lg outline-none bg-[#1E293B] border border-[#334155] text-[#F8FAFC] placeholder-[#94A3B8] focus:border-[#3B82F6] transition-colors duration-200"
+              />
+            </div>
+          </form>
+
+          {/* ---- Mobile auth ---- */}
+          {githubUser ? (
+            <button
+              onClick={handleLogout}
+              className="w-full text-left px-3 py-2 text-sm text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] rounded-lg cursor-pointer transition-colors duration-200"
+            >
+              {t('nav.logout')} ({githubUser})
+            </button>
+          ) : (
+            <a
+              href={loginUrl}
+              className="block px-3 py-2 text-sm font-medium text-center text-[#F8FAFC] bg-[#22C55E] hover:bg-[#16A34A] rounded-lg cursor-pointer transition-colors duration-200"
+            >
+              {t('nav.signin')}
+            </a>
+          )}
         </div>
-      )}
+      </div>
     </nav>
   );
 }

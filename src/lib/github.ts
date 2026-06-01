@@ -10,11 +10,13 @@ const headers = {
 
 // 搜索 Trending 项目（基于 GitHub Search API）
 export async function fetchTrendingRepos(filters: TrendingFilters = {}): Promise<Repo[]> {
-  const { language, topic, limit = 15 } = filters;
+  const { language, topic, since = 'weekly', limit = 15 } = filters;
 
-  // 最近一周创建、按 stars 排序
+  // 根据 since 参数计算日期范围
   const date = new Date();
-  date.setDate(date.getDate() - 7);
+  const daysMap: Record<string, number> = { daily: 1, weekly: 7, monthly: 30 };
+  const days = daysMap[since] ?? 7;
+  date.setDate(date.getDate() - days);
   const dateStr = date.toISOString().split('T')[0]; // "2026-05-25"
 
   let query = `created:>${dateStr}`;
